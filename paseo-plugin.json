@@ -1,0 +1,5 @@
+{
+  "id": "paseo-project-sidebar",
+  "name": "Project Sidebar",
+  "requirements": { "paseo": ">=0.21.5", "app": ">=0.21.5" }
+}
