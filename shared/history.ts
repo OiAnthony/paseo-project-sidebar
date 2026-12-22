@@ -8,7 +8,7 @@ export const historyRpc = defineRpc({
     hostId: z.string().min(1),
     id: z.string(),
     title: z.string(),
-    project: z.string(),
+    project: z.string().nullable(),
     branch: z.string().nullable().optional(),
     archivedAt: z.string(),
   })),

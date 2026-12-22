@@ -11,12 +11,14 @@ import {
   useHosts,
   useProjects,
   useRpc,
+  useTranslation,
   useWorkspace,
   useWorkspaces,
   type PluginSidebarViewProps,
   type ProjectRef,
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
+import { formatRelativeTime, sidebarMessages, type SidebarTranslate } from "./messages";
 import { archiveWorkspace, byPrompt } from "./archive";
 import {
   collectGroupedProjectActivity,
@@ -56,13 +58,16 @@ import {
 const archivePreviewCount = 3;
 const archiveSwipeWidth = 72;
 const archiveFullSwipe = archiveSwipeWidth + 48;
-const fallbackIndicatorLabels: Record<Workspace["indicator"], string> = {
-  running: "工作中",
-  needs_input: "待输入",
-  failed: "失败",
-  waiting: "等待中",
-  attention: "需要关注",
-  done: "完成",
+const fallbackIndicatorKeys: Record<
+  Workspace["indicator"],
+  "statusRunning" | "statusNeedsInput" | "statusFailed" | "statusWaiting" | "statusAttention" | "statusDone"
+> = {
+  running: "statusRunning",
+  needs_input: "statusNeedsInput",
+  failed: "statusFailed",
+  waiting: "statusWaiting",
+  attention: "statusAttention",
+  done: "statusDone",
 };
 
 type Colors = PluginSidebarViewProps["theme"]["colors"];
@@ -78,15 +83,8 @@ type WorkspaceSeenState =
   | { kind: "read"; at: number }
   | { kind: "unread" };
 
-function elapsed(timestamp: string | null, now: number) {
-  if (!timestamp) return "";
-  const minutes = Math.floor((now - Date.parse(timestamp)) / 60000);
-  if (minutes < 1) return "刚刚";
-  if (minutes < 60) return minutes + "分钟";
-  if (minutes < 1440) return Math.floor(minutes / 60) + "小时";
-  if (minutes < 10080) return Math.floor(minutes / 1440) + "天";
-  const date = new Date(timestamp);
-  return (date.getMonth() + 1) + "月" + date.getDate() + "日";
+function elapsed(timestamp: string | null, now: number, t: SidebarTranslate) {
+  return formatRelativeTime(timestamp, now, t, "short");
 }
 
 // The SDK exposes the foreground but omits Paseo's sidebar hover and selection fills.
@@ -306,6 +304,7 @@ type VisibleStatus = { indicator: Workspace["indicator"]; label: string };
 function resolveWorkspaceStatus(
   workspace: Workspace,
   seen: WorkspaceSeenState | null,
+  t: SidebarTranslate,
 ): VisibleStatus | null {
   const indicator = workspace.indicator;
   const enteredAt = workspace.statusEnteredAt ? Date.parse(workspace.statusEnteredAt) : NaN;
@@ -328,7 +327,7 @@ function resolveWorkspaceStatus(
           : !Number.isNaN(enteredAt) && enteredAt > seen.at;
     if (!unseen) return null;
   }
-  return { indicator, label: workspace.indicatorLabel ?? fallbackIndicatorLabels[indicator] };
+  return { indicator, label: workspace.indicatorLabel ?? t(fallbackIndicatorKeys[indicator]) };
 }
 
 function TrailingStatus({
@@ -342,9 +341,10 @@ function TrailingStatus({
   theme: Theme;
   now: number;
 }) {
+  const { t } = useTranslation(sidebarMessages);
   const { indicator, label } = status;
   const duration = indicator === "running" || indicator === "waiting"
-    ? elapsed(workspace.statusEnteredAt, now)
+    ? elapsed(workspace.statusEnteredAt, now, t)
     : "";
   return (
     <View style={styles.status}>
@@ -381,6 +381,7 @@ function InlineRenameInput({
   onCommit: (workspace: Workspace, title: string | null) => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation(sidebarMessages);
   const [draft, setDraft] = useState(workspace.title ?? workspace.name);
   const inputRef = useRef<React.ElementRef<typeof TextInput>>(null);
   const done = useRef(false);
@@ -414,7 +415,7 @@ function InlineRenameInput({
       ref={inputRef}
       autoFocus
       selectTextOnFocus
-      accessibilityLabel={"重命名 " + (workspace.title || workspace.name)}
+      accessibilityLabel={t("renameWorkspaceLabel", { title: workspace.title || workspace.name })}
       value={draft}
       onChangeText={setDraft}
       placeholder={workspace.name}
@@ -477,6 +478,7 @@ function WorkspaceRow({
   now: number;
   seen: WorkspaceSeenState | null;
 }) {
+  const { t } = useTranslation(sidebarMessages);
   const workspace = useWorkspace(item);
   const [hover, setHover] = useState(false);
   const [rowFocus, setRowFocus] = useState(false);
@@ -580,7 +582,7 @@ function WorkspaceRow({
   const { colors, fontSize } = theme;
   const title = workspace.title || workspace.name;
   const timestamp = workspace.lastPromptAt ?? workspace.createdAt;
-  const status = resolveWorkspaceStatus(workspace, seen);
+  const status = resolveWorkspaceStatus(workspace, seen, t);
   const pointer = Platform.OS === "web";
   const inlineEditing = !touch && editing;
   const showAction = !touch && !inlineEditing && (archiving || hover || focus);
@@ -626,7 +628,7 @@ function WorkspaceRow({
           <>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={[title, status?.label].filter(Boolean).join("，")}
+              accessibilityLabel={[title, status?.label].filter(Boolean).join(", ")}
               accessibilityState={{ selected }}
               onFocus={() => {
                 if (isKeyboardFocusActive()) setRowFocus(true);
@@ -657,14 +659,14 @@ function WorkspaceRow({
                   <TrailingStatus workspace={workspace} status={status} theme={theme} now={now} />
                 ) : (
                   <Text style={{ fontSize: fontSize?.sm ?? 12, color: colors.foregroundMuted }}>
-                    {elapsed(timestamp, now)}
+                    {elapsed(timestamp, now, t)}
                   </Text>
                 )}
               </View>
               {!touch && (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={"归档 " + title}
+                  accessibilityLabel={t("archiveWorkspaceLabel", { title })}
                   disabled={archiving}
                   onPress={() => archive(workspace)}
                   onFocus={() => setFocus(true)}
@@ -686,7 +688,7 @@ function WorkspaceRow({
         <Animated.View style={[styles.actionRail, { width: revealWidth }]}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={"归档 " + title}
+            accessibilityLabel={t("archiveWorkspaceLabel", { title })}
             disabled={archiving}
             onPress={() => archive(workspace)}
             style={styles.swipeAction}
@@ -712,7 +714,7 @@ function WorkspaceRow({
                 fontWeight: "500",
               }}
             >
-              {archiving ? "归档中" : armed ? "松手归档" : "归档"}
+              {archiving ? t("archiving") : armed ? t("releaseToArchive") : t("archiveAction")}
             </Text>
           </Pressable>
         </Animated.View>
@@ -732,6 +734,7 @@ function RenameModal({
   onCancel: () => void;
   onSave: (title: string | null) => void;
 }) {
+  const { t } = useTranslation(sidebarMessages);
   const [draft, setDraft] = useState(workspace.title ?? workspace.name);
   const { colors, fontSize } = theme;
   const base = fontSize?.base ?? 14;
@@ -751,7 +754,7 @@ function RenameModal({
         <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={onCancel} />
         <View style={[styles.picker, { height: "auto", backgroundColor: colors.surface1, borderColor: colors.border }]}>
           <Text accessibilityRole="header" style={{ color: colors.foreground, fontSize: base, fontWeight: "600" }}>
-            重命名工作区
+            {t("renameWorkspaceTitle")}
           </Text>
           <View
             style={[
@@ -774,14 +777,14 @@ function RenameModal({
               style={[styles.label, styles.input, { color: colors.foreground, fontSize: base }]}
             />
           </View>
-          <Text style={{ color: colors.foregroundMuted, fontSize: sm }}>留空将恢复默认名称</Text>
+          <Text style={{ color: colors.foregroundMuted, fontSize: sm }}>{t("renameWorkspaceHint")}</Text>
           <View style={[styles.header, { justifyContent: "flex-end", gap: 8 }]}>
             <Pressable
               accessibilityRole="button"
               style={[styles.row, { minHeight: 44, paddingHorizontal: 14 }]}
               onPress={onCancel}
             >
-              <Text style={{ color: colors.foreground, fontSize: base }}>取消</Text>
+              <Text style={{ color: colors.foreground, fontSize: base }}>{t("cancel")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -791,7 +794,7 @@ function RenameModal({
               ]}
               onPress={submit}
             >
-              <Text style={{ color: colors.accentForeground, fontSize: base, fontWeight: "600" }}>保存</Text>
+              <Text style={{ color: colors.accentForeground, fontSize: base, fontWeight: "600" }}>{t("save")}</Text>
             </Pressable>
           </View>
         </View>
@@ -811,6 +814,7 @@ function ProjectPicker({
   create: (choice: Choice) => void;
   close: () => void;
 }) {
+  const { t } = useTranslation(sidebarMessages);
   const [search, setSearch] = useState("");
   const [index, setIndex] = useState(0);
   const list = useRef<React.ElementRef<typeof ScrollView>>(null);
@@ -829,9 +833,9 @@ function ProjectPicker({
         <View style={[styles.picker, { backgroundColor: colors.surface1, borderColor: colors.border }]}>
           <View style={styles.header}>
             <Text accessibilityRole="header" style={[styles.label, normal, { fontWeight: "600" }]}>
-              选择项目
+              {t("chooseProject")}
             </Text>
-            <Tool icon="X" label="关闭" colors={colors} onPress={close} />
+            <Tool icon="X" label={t("close")} colors={colors} onPress={close} />
           </View>
           <View
             style={[styles.row, { backgroundColor: colors.surface1, borderWidth: 1, borderColor: colors.border }]}
@@ -839,7 +843,7 @@ function ProjectPicker({
             <Icon name="Search" size={16} color={colors.foregroundMuted} />
             <TextInput
               autoFocus
-              placeholder="选择项目或搜索路径…"
+              placeholder={t("chooseProjectPlaceholder")}
               placeholderTextColor={colors.foregroundMuted}
               style={[styles.label, normal, styles.input]}
               value={search}
@@ -900,7 +904,7 @@ function ProjectPicker({
                 {index === i && <Icon name="CornerDownLeft" size={14} color={colors.foregroundMuted} />}
               </Pressable>
             ))}
-            {!filtered.length && <Text style={muted}>没有匹配的项目</Text>}
+            {!filtered.length && <Text style={muted}>{t("noMatchingProjects")}</Text>}
           </ScrollView>
         </View>
       </View>
@@ -919,6 +923,7 @@ function AndroidArchiveList({
   theme: Theme;
   reducedMotion: React.RefObject<boolean>;
 }) {
+  const { t } = useTranslation(sidebarMessages);
   const list = useRef<React.ElementRef<typeof ScrollView>>(null);
   const offset = useRef(new Animated.Value(0)).current;
   const [previewHeight, setPreviewHeight] = useState(0);
@@ -967,7 +972,7 @@ function AndroidArchiveList({
         onPress={() => list.current?.scrollTo({ y: open ? 0 : travel, animated: !reducedMotion.current })}
       >
         <Icon name={open ? "ChevronUp" : "ChevronDown"} size={16} color={color} />
-        <Text style={{ color, fontSize: theme.fontSize?.sm ?? 12 }}>{open ? "收起" : "展示更多"}</Text>
+        <Text style={{ color, fontSize: theme.fontSize?.sm ?? 12 }}>{open ? t("showLess") : t("showMore")}</Text>
       </Pressable>
     </View>
   );
@@ -983,6 +988,7 @@ export function Sidebar({
 }: PluginSidebarViewProps & {
   openArchivePreview?: (item: ArchivedWorkspaceItem) => void;
 }) {
+  const { t } = useTranslation(sidebarMessages);
   const colors = theme.colors;
   const hosts = useHosts().filter((host) => host.status === "online");
   const onlineHostIdsKey = hosts
@@ -1064,13 +1070,14 @@ export function Sidebar({
   const selected = useRef(active.workspace?.key);
   selected.current = active.workspace?.key;
   const query = search.trim().toLowerCase();
+  const noProjectLabel = t("noProject");
   const groups = useWorkspaces({
     orderBy: byPrompt,
     where: (w) => !w.background && !w.archivingAt &&
-      [w.name, w.title, w.projectDisplayName ?? "无项目"].join(" ").toLowerCase().includes(query),
+      [w.name, w.title, w.projectDisplayName ?? noProjectLabel].join(" ").toLowerCase().includes(query),
     groupBy: (w) => ({
       key: w.project?.key ?? "none:" + w.hostId,
-      title: w.projectDisplayName ?? "无项目",
+      title: w.projectDisplayName ?? noProjectLabel,
     }),
   });
   const idleGroups = useWorkspaces({
@@ -1081,7 +1088,7 @@ export function Sidebar({
       !["running", "waiting", "needs_input"].includes(w.indicator),
     groupBy: (w) => ({
       key: w.project?.key ?? "none:" + w.hostId,
-      title: w.projectDisplayName ?? "无项目",
+      title: w.projectDisplayName ?? noProjectLabel,
     }),
   });
   const idleRefsByGroup = useMemo(() => {
@@ -1125,7 +1132,7 @@ export function Sidebar({
   });
   const choices: Choice[] = [
     ...sortProjectChoices(projectChoices, mergedProjectActivity),
-    ...hosts.map((host) => ({ name: "无项目", detail: host.label, hostId: host.serverId })),
+    ...hosts.map((host) => ({ name: noProjectLabel, detail: host.label, hostId: host.serverId })),
   ];
 
   const folders = groups.map((group) => ({ ...group, closed: !query && folded.has(group.key) }));
@@ -1183,7 +1190,7 @@ export function Sidebar({
           error instanceof Error &&
           /projectless workspaces|Invalid discriminator value.*directory/i.test(error.message)
         ) {
-          throw new Error("无项目新建需要支持 No project 的 Paseo 客户端和主机，请升级至 0.22 或更高版本。");
+          throw new Error(t("noProjectUpgradeError"));
         }
         throw error;
       }
@@ -1197,7 +1204,7 @@ export function Sidebar({
       setArchiving(workspace.ref.key);
       try {
         const client = getPaseoClient(workspace.hostId);
-        const result = await archiveWorkspace(client, workspace, directory);
+        const result = await archiveWorkspace(client, workspace, directory, t);
         if (result.confirmationRequired) {
           setConfirmation({ workspace, directory: result.directory });
           return;
@@ -1237,7 +1244,7 @@ export function Sidebar({
             background: Boolean(snapshot.background),
           };
           setArchiving(ref.key);
-          const result = await archiveWorkspace(client, target, null);
+          const result = await archiveWorkspace(client, target, null, t);
           if (result.confirmationRequired) {
             setConfirmation({ workspace: target, directory: result.directory });
             return;
@@ -1256,7 +1263,7 @@ export function Sidebar({
         if (archivedKeys.size > 0) {
           void history.refetch();
           if (onlineHostIds.length > 0) void projectActivity.refetch();
-          toast.show(`已归档 ${archivedKeys.size} 个工作区`);
+          toast.show(t("archivedCount", { count: archivedKeys.size }));
         }
       }
     });
@@ -1272,17 +1279,17 @@ export function Sidebar({
   function copyValue(value: string, label: string) {
     void copyText(value)
       .then(() => {
-        toast.show("已复制" + label);
+        toast.show(t("copiedValue", { label }));
       })
       .catch((error) => {
-        toast.error(error instanceof Error ? error.message : "复制失败");
+        toast.error(error instanceof Error ? error.message : t("copyFailed"));
       });
   }
 
   const activeKeys = new Set(groups.flatMap(group => group.items.map(item => item.key)));
   const archives = (history.data ?? []).filter(item =>
     !activeKeys.has(JSON.stringify([item.hostId, item.id])) &&
-    (item.title + " " + item.project).toLowerCase().includes(query),
+    (item.title + " " + (item.project ?? noProjectLabel)).toLowerCase().includes(query),
   );
   const canPreviewArchive = canPreviewArchivedConversation() && Boolean(openArchivePreview);
   const openArchivedWorkspace = useCallback(
@@ -1456,7 +1463,11 @@ export function Sidebar({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={(canPreviewArchive ? "预览已归档工作区 " : "查看已归档工作区 ") + item.title}
+          accessibilityLabel={
+            canPreviewArchive
+              ? t("previewArchivedWorkspace", { title: item.title })
+              : t("viewArchivedWorkspace", { title: item.title })
+          }
           accessibilityState={{ selected }}
           delayLongPress={380}
           onLongPress={touch ? () => openArchiveMenu(null) : undefined}
@@ -1476,29 +1487,33 @@ export function Sidebar({
           <Icon name="Archive" size={15} color={colors.foregroundMuted} />
           <View style={styles.label}>
             <Text numberOfLines={1} style={workspaceTitleStyle(theme, hover, true)}>{item.title}</Text>
-            <Text numberOfLines={1} style={muted}>{item.project}</Text>
+            <Text numberOfLines={1} style={muted}>{item.project ?? noProjectLabel}</Text>
           </View>
-          <Text style={muted}>{elapsed(item.archivedAt, now)}</Text>
+          <Text style={muted}>{elapsed(item.archivedAt, now, t)}</Text>
         </Pressable>
       </ContextMenuArea>
     );
   });
   const contextMenuEntries = contextMenu
-    ? buildContextMenuEntries(contextMenu.target, {
-        isWorkspaceUnread: (workspace) =>
-          resolveWorkspaceStatus(workspace, seenAt[workspace.ref.key] ?? null) !== null,
-        renameWorkspace: (workspace) => setRenaming(workspace),
-        toggleWorkspaceRead,
-        copyValue,
-        createWorkspace: create,
-        archiveWorkspace: (workspace) => archive(workspace),
-        toggleProjectFold: fold,
-        toggleOtherProjectsFold,
-        archiveIdleWorkspaces,
-        canPreviewArchived: canPreviewArchive,
-        previewArchivedWorkspace: previewArchive,
-        openArchivedWorkspace,
-      })
+    ? buildContextMenuEntries(
+        contextMenu.target,
+        {
+          isWorkspaceUnread: (workspace) =>
+            resolveWorkspaceStatus(workspace, seenAt[workspace.ref.key] ?? null, t) !== null,
+          renameWorkspace: (workspace) => setRenaming(workspace),
+          toggleWorkspaceRead,
+          copyValue,
+          createWorkspace: create,
+          archiveWorkspace: (workspace) => archive(workspace),
+          toggleProjectFold: fold,
+          toggleOtherProjectsFold,
+          archiveIdleWorkspaces,
+          canPreviewArchived: canPreviewArchive,
+          previewArchivedWorkspace: previewArchive,
+          openArchivedWorkspace,
+        },
+        t,
+      )
     : [];
   const archiveArea = useRef<View>(null);
   const archiveViewport = useRef<View>(null);
@@ -1557,9 +1572,9 @@ export function Sidebar({
           <View style={styles.pickerOverlay}>
             <View style={[styles.picker, { height: "auto", backgroundColor: colors.surface1, borderColor: colors.border }]}>
               <Text accessibilityRole="header" style={[normal, { fontWeight: "600" }]}>
-                归档「{confirmation.workspace.title || confirmation.workspace.name}」？
+                {t("confirmArchiveTitle", { title: confirmation.workspace.title || confirmation.workspace.name })}
               </Text>
-              <Text style={normal}>Paseo 可能删除以下工作目录及其中未提交的更改。请先保存需要保留的内容。</Text>
+              <Text style={normal}>{t("confirmArchiveBody")}</Text>
               <Text style={muted} selectable>{confirmation.directory}</Text>
               <View style={[styles.header, { justifyContent: "flex-end" }]}>
                 <Pressable
@@ -1567,7 +1582,7 @@ export function Sidebar({
                     cancelConfirmRef.current = node;
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel="取消归档"
+                  accessibilityLabel={t("confirmArchiveCancel")}
                   onFocus={() => {
                     if (isKeyboardFocusActive()) setFocusedKey("confirm-cancel");
                   }}
@@ -1578,11 +1593,11 @@ export function Sidebar({
                   ]}
                   onPress={() => setConfirmation(null)}
                 >
-                  <Text style={normal}>取消</Text>
+                  <Text style={normal}>{t("cancel")}</Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="确认归档"
+                  accessibilityLabel={t("confirmArchiveOk")}
                   onFocus={() => {
                     if (isKeyboardFocusActive()) setFocusedKey("confirm-ok");
                   }}
@@ -1593,7 +1608,7 @@ export function Sidebar({
                   ]}
                   onPress={() => archive(confirmation.workspace, confirmation.directory)}
                 >
-                  <Text style={[normal, { color: colors.statusDanger }]}>确认归档</Text>
+                  <Text style={[normal, { color: colors.statusDanger }]}>{t("confirmArchiveOk")}</Text>
                 </Pressable>
               </View>
             </View>
@@ -1627,7 +1642,7 @@ export function Sidebar({
             <TextInput
               value={search}
               autoFocus
-              placeholder="搜索工作区…"
+              placeholder={t("searchWorkspacesPlaceholder")}
               placeholderTextColor={colors.foregroundMuted}
               style={[styles.label, normal, styles.input]}
               onChangeText={(value) => {
@@ -1645,13 +1660,13 @@ export function Sidebar({
                 }
               }}
             />
-            <Tool icon="X" label="取消" colors={colors} onPress={() => pick(false)} />
+            <Tool icon="X" label={t("cancel")} colors={colors} onPress={() => pick(false)} />
           </>
         ) : (
           <>
-            <Text style={[styles.label, muted]}>Workspaces</Text>
-            <Tool icon="ListFilter" label="搜索工作区" colors={colors} onPress={() => setSearching(true)} />
-            <Tool icon="SquarePen" label="选择项目新建" colors={colors} onPress={() => pick(true)} />
+            <Text style={[styles.label, muted]}>{t("workspaces")}</Text>
+            <Tool icon="ListFilter" label={t("searchWorkspaces")} colors={colors} onPress={() => setSearching(true)} />
+            <Tool icon="SquarePen" label={t("shortcutPick")} colors={colors} onPress={() => pick(true)} />
           </>
         )}
       </View>
@@ -1675,7 +1690,7 @@ export function Sidebar({
               target: {
                 kind: "project",
                 key: folder.key,
-                title: folder.title ?? "无项目",
+                title: folder.title ?? noProjectLabel,
                 rootPath: noProject ? null : (choice?.rootPath ?? null),
                 noProject,
                 choice,
@@ -1740,7 +1755,7 @@ export function Sidebar({
                 </Pressable>
                 <Tool
                   icon="Plus"
-                  label={"在 " + folder.title + " 新建"}
+                  label={t("newInProject", { title: folder.title ?? noProjectLabel })}
                   colors={colors}
                   onPress={() => create(choice)}
                 />
@@ -1750,7 +1765,9 @@ export function Sidebar({
           );
         })}
         {!folders.length && (
-          <Text style={[muted, { padding: 8 }]}>{query ? "没有匹配的活跃工作区" : "暂无活跃工作区"}</Text>
+          <Text style={[muted, { padding: 8 }]}>
+            {query ? t("noMatchingActiveWorkspaces") : t("noActiveWorkspaces")}
+          </Text>
         )}
       </ScrollView>
       <Pressable
@@ -1769,16 +1786,16 @@ export function Sidebar({
           focusedKey === "archive-header" && { borderColor: colors.accent, backgroundColor: rowFill(colors, false) },
         ]}
         accessibilityRole="button"
-        accessibilityLabel={`已归档，共 ${archives.length} 项`}
+        accessibilityLabel={t("archivedSummary", { count: archives.length })}
         accessibilityState={{ expanded }}
       >
-        <Text style={[styles.label, muted]}>已归档</Text>
+        <Text style={[styles.label, muted]}>{t("archived")}</Text>
         <Text style={muted}>{archives.length}</Text>
         <Icon name={expanded ? "ChevronDown" : "ChevronRight"} size={14} color={colors.foregroundMuted} />
       </Pressable>
       {expanded && history.isError && (
         <Pressable onPress={() => void history.refetch()} accessibilityRole="button" style={styles.row}>
-          <Text style={muted}>归档加载失败，点击重试</Text>
+          <Text style={muted}>{t("archivedLoadError")}</Text>
         </Pressable>
       )}
       {expanded && androidScroll && (
@@ -1826,7 +1843,7 @@ export function Sidebar({
           {hasMore && (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={showingAll ? "收起已归档列表" : "展示更多已归档工作区"}
+              accessibilityLabel={showingAll ? t("collapseArchivedList") : t("expandArchivedList")}
               accessibilityState={{ expanded: showingAll }}
               onFocus={() => {
                 if (isKeyboardFocusActive()) setFocusedKey("archive-more");
@@ -1840,7 +1857,7 @@ export function Sidebar({
               onPress={toggleArchiveSize}
             >
               <Icon name={showingAll ? "ChevronUp" : "ChevronDown"} size={16} color={colors.foregroundMuted} />
-              <Text style={muted}>{showingAll ? "收起" : "展示更多"}</Text>
+              <Text style={muted}>{showingAll ? t("showLess") : t("showMore")}</Text>
             </Pressable>
           )}
         </View>

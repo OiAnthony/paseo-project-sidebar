@@ -5,10 +5,12 @@ import {
   getPaseoClient,
   useActionHandler,
   useActionScope,
+  useTranslation,
   type PluginScreenParams,
   type PluginScreenProps,
 } from "@getpaseo/plugin/client";
 import { AgentChat, Icon, ScrollView, Shortcut } from "@getpaseo/plugin/client/ui";
+import { formatRelativeTime, sidebarMessages } from "./messages";
 import {
   focusViewElement,
   isKeyboardFocusActive,
@@ -20,7 +22,7 @@ export type ArchivedWorkspaceItem = {
   hostId: string;
   id: string;
   title: string;
-  project: string;
+  project: string | null;
   branch?: string | null;
   archivedAt: string;
 };
@@ -60,7 +62,7 @@ export function toArchivePreviewParams(item: ArchivedWorkspaceItem): PluginScree
     hostId: item.hostId,
     workspaceId: item.id,
     title: item.title,
-    project: item.project,
+    project: item.project ?? "",
     branch: item.branch ?? "",
     archivedAt: item.archivedAt,
   };
@@ -70,27 +72,15 @@ function accentTint(accent: string, fallback: string): string {
   return /^#[0-9a-f]{6}$/i.test(accent) ? accent + "1f" : fallback;
 }
 
-function formatArchivedTime(timestamp: string, now: number): string {
-  if (!timestamp) return "";
-  const parsed = Date.parse(timestamp);
-  if (Number.isNaN(parsed)) return "";
-  const minutes = Math.floor((now - parsed) / 60000);
-  if (minutes < 1) return "刚刚";
-  if (minutes < 60) return minutes + "分钟前";
-  if (minutes < 1440) return Math.floor(minutes / 60) + "小时前";
-  if (minutes < 10080) return Math.floor(minutes / 1440) + "天前";
-  const date = new Date(parsed);
-  return date.getMonth() + 1 + "月" + date.getDate() + "日";
-}
-
 export function ArchivePreviewScreen({ theme, host, params, navigation }: PluginScreenProps) {
+  const { t } = useTranslation(sidebarMessages);
   const { colors, fontSize } = theme;
   const sm = fontSize?.sm ?? 12;
   const base = fontSize?.base ?? 14;
   const hostId = params.hostId || host.id;
   const workspaceId = params.workspaceId || "";
-  const title = params.title || workspaceId || "已归档对话";
-  const project = params.project || "";
+  const title = params.title || workspaceId || t("previewDefaultTitle");
+  const project = params.project || t("noProject");
   const branch = params.branch || "";
   const archivedAt = params.archivedAt || "";
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
@@ -216,8 +206,8 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
   const focusRingStyle = (id: string) =>
     focusedControl === id ? { borderColor: colors.accent, borderWidth: 2 } : undefined;
 
-  const archivedLabel = formatArchivedTime(archivedAt, now);
-  const statusText = archivedLabel ? `已归档 · ${archivedLabel}` : "已归档";
+  const archivedLabel = formatRelativeTime(archivedAt, now, t, "ago");
+  const statusText = archivedLabel ? t("previewStatusWithTime", { time: archivedLabel }) : t("archived");
   const metaText = [project, branch].filter(Boolean).join(" · ");
   const hasShortcutBadge = typeof Shortcut === "function";
 
@@ -228,7 +218,7 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
         style={[styles.container, styles.state, { backgroundColor: colors.surface0 }]}
       >
         <Icon name="Archive" size={20} color={colors.foregroundMuted} />
-        <Text style={{ color: colors.foregroundMuted, fontSize: base }}>未指定已归档工作区</Text>
+        <Text style={{ color: colors.foregroundMuted, fontSize: base }}>{t("previewNoWorkspace")}</Text>
       </View>
     );
   }
@@ -240,7 +230,7 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
           <View
             ref={tablistRef}
             accessibilityRole="tablist"
-            accessibilityLabel="归档对话会话"
+            accessibilityLabel={t("previewTablistLabel")}
             style={styles.tabsInner}
           >
             <ScrollView
@@ -250,7 +240,8 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
             >
               {agents.map((agent, index) => {
                 const active = agent.id === activeAgentId;
-                const label = agent.title?.trim() || agent.provider || `对话 ${index + 1}`;
+                const label =
+                  agent.title?.trim() || agent.provider || t("previewSessionFallback", { index: index + 1 });
                 const tabId = "tab:" + agent.id;
                 return (
                   <Pressable
@@ -262,10 +253,10 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
                     accessibilityLabel={[
                       label,
                       agent.provider,
-                      `第 ${index + 1} 项，共 ${agents.length} 项`,
+                      t("previewSessionPosition", { index: index + 1, total: agents.length }),
                     ]
                       .filter(Boolean)
-                      .join("，")}
+                      .join(", ")}
                     accessibilityState={{ selected: active }}
                     onFocus={onControlFocus(tabId)}
                     onBlur={onControlBlur(tabId)}
@@ -310,12 +301,12 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
           <View accessibilityLiveRegion="polite" style={styles.state}>
             <Icon name="Archive" size={20} color={colors.foregroundMuted} />
             <Text style={{ color: colors.foregroundMuted, fontSize: base }}>
-              当前 Paseo 客户端不支持内嵌对话预览
+              {t("previewUnsupported")}
             </Text>
             {canOpenWorkspace && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={"前往恢复 " + title}
+                accessibilityLabel={t("previewRestoreLabel", { title })}
                 onFocus={onControlFocus("fallback-restore")}
                 onBlur={onControlBlur("fallback-restore")}
                 onPress={openWorkspaceHistory}
@@ -326,7 +317,7 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
                 ]}
               >
                 <Text style={{ color: colors.accentForeground, fontSize: sm, fontWeight: "500" }}>
-                  前往恢复
+                  {t("previewRestore")}
                 </Text>
               </Pressable>
             )}
@@ -334,11 +325,11 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
         ) : agentsQuery.isPending ? (
           <View
             accessibilityLiveRegion="polite"
-            accessibilityLabel="正在加载已归档对话"
+            accessibilityLabel={t("previewLoadingLabel")}
             style={styles.state}
           >
             <ActivityIndicator size="small" color={colors.foregroundMuted} />
-            <Text style={{ color: colors.foregroundMuted, fontSize: sm }}>正在加载对话…</Text>
+            <Text style={{ color: colors.foregroundMuted, fontSize: sm }}>{t("previewLoading")}</Text>
           </View>
         ) : agentsQuery.isError ? (
           <View
@@ -348,7 +339,7 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
           >
             <Icon name="CircleAlert" size={20} color={colors.statusDanger} />
             <Text style={{ color: colors.foreground, fontSize: base, fontWeight: "500" }}>
-              无法加载已归档对话
+              {t("previewErrorTitle")}
             </Text>
             <Text
               style={[
@@ -363,7 +354,7 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
             <View style={styles.stateActions}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="重试加载已归档对话"
+                accessibilityLabel={t("previewRetryLabel")}
                 onFocus={onControlFocus("error-retry")}
                 onBlur={onControlBlur("error-retry")}
                 onPress={() => void agentsQuery.refetch()}
@@ -374,13 +365,13 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
                 ]}
               >
                 <Text style={{ color: colors.foreground, fontSize: sm, fontWeight: "500" }}>
-                  重试
+                  {t("retry")}
                 </Text>
               </Pressable>
               {canOpenWorkspace && (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={"前往恢复 " + title}
+                  accessibilityLabel={t("previewRestoreLabel", { title })}
                   onFocus={onControlFocus("error-restore")}
                   onBlur={onControlBlur("error-restore")}
                   onPress={openWorkspaceHistory}
@@ -391,7 +382,7 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
                   ]}
                 >
                   <Text style={{ color: colors.accentForeground, fontSize: sm, fontWeight: "500" }}>
-                    前往恢复
+                    {t("previewRestore")}
                   </Text>
                 </Pressable>
               )}
@@ -401,12 +392,12 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
           <View accessibilityLiveRegion="polite" style={styles.state}>
             <Icon name="MessageSquareOff" size={20} color={colors.foregroundMuted} />
             <Text style={{ color: colors.foregroundMuted, fontSize: base }}>
-              该归档工作区没有可预览的对话
+              {t("previewEmpty")}
             </Text>
             {canOpenWorkspace && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={"前往恢复 " + title}
+                accessibilityLabel={t("previewRestoreLabel", { title })}
                 onFocus={onControlFocus("empty-restore")}
                 onBlur={onControlBlur("empty-restore")}
                 onPress={openWorkspaceHistory}
@@ -417,7 +408,7 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
                 ]}
               >
                 <Text style={{ color: colors.foreground, fontSize: sm, fontWeight: "500" }}>
-                  前往恢复
+                  {t("previewRestore")}
                 </Text>
               </Pressable>
             )}
@@ -439,7 +430,7 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
           <View
             pointerEvents="auto"
             accessibilityRole="toolbar"
-            accessibilityLabel="已归档状态与操作"
+            accessibilityLabel={t("previewToolbarLabel")}
             style={[
               styles.dock,
               {
@@ -479,8 +470,8 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
                 />
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={"前往恢复 " + title}
-                  accessibilityHint="跳转到 Paseo 原生工作区页面以恢复归档"
+                  accessibilityLabel={t("previewRestoreLabel", { title })}
+                  accessibilityHint={t("previewRestoreHint")}
                   onFocus={onControlFocus("dock-restore")}
                   onBlur={onControlBlur("dock-restore")}
                   onPress={openWorkspaceHistory}
@@ -496,7 +487,7 @@ export function ArchivePreviewScreen({ theme, host, params, navigation }: Plugin
                 >
                   <Icon name="RotateCcw" size={12} color={colors.accent} />
                   <Text style={{ color: colors.accent, fontSize: sm, fontWeight: "600" }}>
-                    前往恢复
+                    {t("previewRestore")}
                   </Text>
                   {hasShortcutBadge && <Shortcut action="archive.restore" />}
                 </Pressable>

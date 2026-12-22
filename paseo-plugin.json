@@ -1,5 +1,15 @@
 {
   "id": "paseo-project-sidebar",
   "name": "Project Sidebar",
-  "requirements": { "paseo": ">=0.21.5", "app": ">=0.21.5" }
+  "description": "Group workspaces by project sorted by recent prompts, with quick creation, archiving, and archived conversation previews.",
+  "media": [
+    "assets/screenshot.png"
+  ],
+  "requirements": { "paseo": ">=0.21.5", "app": ">=0.21.5" },
+  "translations": {
+    "zh-CN": {
+      "name": "项目侧边栏",
+      "description": "按项目分组并按最近提示词排序工作区，支持快捷新建、归档与已归档对话只读预览。"
+    }
+  }
 }

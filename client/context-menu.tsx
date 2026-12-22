@@ -11,7 +11,13 @@ import {
 } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginWorkspaceSnapshot as Workspace } from "@getpaseo/plugin";
-import type { PluginSidebarViewProps, ProjectRef, WorkspaceRef } from "@getpaseo/plugin/client";
+import {
+  useTranslation,
+  type PluginSidebarViewProps,
+  type ProjectRef,
+  type WorkspaceRef,
+} from "@getpaseo/plugin/client";
+import { sidebarMessages, type SidebarTranslate } from "./messages";
 import { captureActiveElement, watchContextMenu, watchMenuKeys } from "./web";
 
 type Theme = PluginSidebarViewProps["theme"];
@@ -53,7 +59,7 @@ export type ContextMenuTarget =
       hostId: string;
       id: string;
       title: string;
-      project: string;
+      project: string | null;
       branch?: string | null;
       archivedAt: string;
     };
@@ -96,16 +102,19 @@ export type ContextMenuActions = {
 const VIEWPORT_MARGIN = 8;
 const DEFAULT_MENU_WIDTH = 232;
 
-export function workspaceArchiveDisabledReason(workspace: Workspace): string | undefined {
-  if (workspace.archivingAt) return "正在归档中";
-  if (workspace.background) return "后台工作区不可归档";
+export function workspaceArchiveDisabledReason(
+  workspace: Workspace,
+  t: SidebarTranslate,
+): string | undefined {
+  if (workspace.archivingAt) return t("menuDisabledArchiving");
+  if (workspace.background) return t("menuDisabledBackground");
   switch (workspace.indicator) {
     case "running":
-      return "工作区正在运行";
+      return t("menuDisabledRunning");
     case "waiting":
-      return "工作区正在等待";
+      return t("menuDisabledWaiting");
     case "needs_input":
-      return "工作区等待输入";
+      return t("menuDisabledNeedsInput");
     default:
       return undefined;
   }
@@ -114,6 +123,7 @@ export function workspaceArchiveDisabledReason(workspace: Workspace): string | u
 export function buildContextMenuEntries(
   target: ContextMenuTarget,
   actions: ContextMenuActions,
+  t: SidebarTranslate,
 ): ContextMenuEntry[] {
   switch (target.kind) {
     case "workspace": {
@@ -124,26 +134,26 @@ export function buildContextMenuEntries(
         {
           kind: "item",
           id: "rename",
-          label: "重命名",
+          label: t("menuRename"),
           icon: "Pencil",
           onSelect: () => actions.renameWorkspace(workspace),
         },
         {
           kind: "item",
           id: "toggle-read",
-          label: readToggleable ? (unread ? "标记为已读" : "标记为未读") : "标记为已读",
+          label: readToggleable ? (unread ? t("menuMarkRead") : t("menuMarkUnread")) : t("menuMarkRead"),
           icon: readToggleable ? (unread ? "Eye" : "EyeOff") : "Eye",
-          disabledReason: readToggleable ? undefined : "仅完成或失败状态可切换",
+          disabledReason: readToggleable ? undefined : t("menuReadDisabled"),
           onSelect: () => actions.toggleWorkspaceRead(workspace, unread),
         },
         { kind: "separator", id: "sep-copy" },
         {
           kind: "item",
           id: "copy-directory",
-          label: "复制目录路径",
+          label: t("menuCopyDirectory"),
           icon: "Copy",
-          disabledReason: workspace.directory ? undefined : "无可用目录路径",
-          onSelect: () => actions.copyValue(workspace.directory, "目录路径"),
+          disabledReason: workspace.directory ? undefined : t("menuNoDirectory"),
+          onSelect: () => actions.copyValue(workspace.directory, t("copyLabelDirectory")),
         },
       ];
       if (workspace.branch) {
@@ -151,17 +161,17 @@ export function buildContextMenuEntries(
         entries.push({
           kind: "item",
           id: "copy-branch",
-          label: "复制分支名",
+          label: t("menuCopyBranch"),
           icon: "GitBranch",
           hint: branch,
-          onSelect: () => actions.copyValue(branch, "分支名"),
+          onSelect: () => actions.copyValue(branch, t("copyLabelBranch")),
         });
       }
       entries.push(
         {
           kind: "item",
           id: "new-in-project",
-          label: "在所属项目新建",
+          label: t("menuNewInWorkspaceProject"),
           icon: "FolderPlus",
           onSelect: () => actions.createWorkspace(target.projectChoice),
         },
@@ -169,11 +179,11 @@ export function buildContextMenuEntries(
         {
           kind: "item",
           id: "archive",
-          label: "归档工作区",
+          label: t("menuArchiveWorkspace"),
           icon: "Archive",
           shortcut: "⌘⇧S",
           danger: true,
-          disabledReason: workspaceArchiveDisabledReason(workspace),
+          disabledReason: workspaceArchiveDisabledReason(workspace, t),
           onSelect: () => actions.archiveWorkspace(workspace),
         },
       );
@@ -185,7 +195,7 @@ export function buildContextMenuEntries(
         {
           kind: "item",
           id: "project-new",
-          label: target.noProject ? "无项目新建工作区" : "在此项目新建工作区",
+          label: target.noProject ? t("menuProjectNewNoProject") : t("menuProjectNew"),
           icon: "Plus",
           shortcut: target.noProject ? "⌘⌥N" : "⌘⇧N",
           onSelect: () => actions.createWorkspace(target.choice),
@@ -194,14 +204,14 @@ export function buildContextMenuEntries(
         {
           kind: "item",
           id: "project-fold",
-          label: target.closed ? "展开分组" : "折叠分组",
+          label: target.closed ? t("menuExpandGroup") : t("menuCollapseGroup"),
           icon: target.closed ? "ChevronDown" : "ChevronRight",
           onSelect: () => actions.toggleProjectFold(target.key),
         },
         {
           kind: "item",
           id: "project-fold-others",
-          label: target.anyOtherUnfolded ? "折叠其他项目" : "展开全部项目",
+          label: target.anyOtherUnfolded ? t("menuCollapseOthers") : t("menuExpandAll"),
           icon: "ChevronsDownUp",
           onSelect: () => actions.toggleOtherProjectsFold(target.key, target.anyOtherUnfolded),
         },
@@ -213,9 +223,9 @@ export function buildContextMenuEntries(
           {
             kind: "item",
             id: "copy-project-root",
-            label: "复制项目根目录",
+            label: t("menuCopyProjectRoot"),
             icon: "Copy",
-            onSelect: () => actions.copyValue(rootPath, "项目根目录"),
+            onSelect: () => actions.copyValue(rootPath, t("copyLabelProjectRoot")),
           },
         );
       }
@@ -224,10 +234,10 @@ export function buildContextMenuEntries(
         {
           kind: "item",
           id: "archive-idle",
-          label: `归档空闲工作区 (${target.idleRefs.length})`,
+          label: t("menuArchiveIdle", { count: target.idleRefs.length }),
           icon: "Archive",
           danger: true,
-          disabledReason: target.idleRefs.length === 0 ? "本组工作区均在运行或待输入" : undefined,
+          disabledReason: target.idleRefs.length === 0 ? t("menuArchiveIdleDisabled") : undefined,
           onSelect: () => actions.archiveIdleWorkspaces(target.idleRefs),
         },
       );
@@ -240,7 +250,7 @@ export function buildContextMenuEntries(
         entries.push({
           kind: "item",
           id: "archive-preview",
-          label: "预览对话",
+          label: t("menuPreviewConversation"),
           icon: "Eye",
           onSelect: () => actions.previewArchivedWorkspace(target),
         });
@@ -249,7 +259,7 @@ export function buildContextMenuEntries(
         {
           kind: "item",
           id: "archive-open",
-          label: actions.canPreviewArchived ? "打开工作区历史页" : "打开查看历史",
+          label: actions.canPreviewArchived ? t("menuOpenHistoryPage") : t("menuOpenHistory"),
           icon: "History",
           onSelect: () => actions.openArchivedWorkspace(target),
         },
@@ -257,17 +267,17 @@ export function buildContextMenuEntries(
         {
           kind: "item",
           id: "archive-copy-title",
-          label: "复制标题",
+          label: t("menuCopyTitle"),
           icon: "Copy",
-          onSelect: () => actions.copyValue(target.title, "标题"),
+          onSelect: () => actions.copyValue(target.title, t("copyLabelTitle")),
         },
         {
           kind: "item",
           id: "archive-copy-id",
-          label: "复制工作区 ID",
+          label: t("menuCopyWorkspaceId"),
           icon: "Hash",
           hint: target.id,
-          onSelect: () => actions.copyValue(target.id, "工作区 ID"),
+          onSelect: () => actions.copyValue(target.id, t("copyLabelWorkspaceId")),
         },
       );
       return entries;
@@ -309,11 +319,14 @@ function estimateMenuHeight(entries: readonly ContextMenuEntry[]): number {
   return height;
 }
 
-function describeTarget(target: ContextMenuTarget): { title: string; subtitle?: string } {
+function describeTarget(
+  target: ContextMenuTarget,
+  t: SidebarTranslate,
+): { title: string; subtitle?: string } {
   switch (target.kind) {
     case "workspace": {
       const { workspace } = target;
-      const subtitle = [workspace.projectDisplayName || "无项目", workspace.branch]
+      const subtitle = [workspace.projectDisplayName || t("noProject"), workspace.branch]
         .filter(Boolean)
         .join(" · ");
       return {
@@ -324,12 +337,12 @@ function describeTarget(target: ContextMenuTarget): { title: string; subtitle?: 
     case "project":
       return {
         title: target.title,
-        subtitle: target.noProject ? "无项目工作区" : (target.rootPath ?? undefined),
+        subtitle: target.noProject ? t("noProjectWorkspaces") : (target.rootPath ?? undefined),
       };
     case "archive":
       return {
         title: target.title,
-        subtitle: target.project + " · 已归档",
+        subtitle: t("menuArchiveSubtitle", { project: target.project || t("noProject") }),
       };
   }
 }
@@ -378,6 +391,7 @@ export function ContextMenu({
   const base = fontSize?.base ?? 14;
   const captionSize = Math.max(11, sm - 1);
 
+  const { t } = useTranslation(sidebarMessages);
   const [viewport, setViewport] = useState(() => Dimensions.get("window"));
   const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -607,7 +621,7 @@ export function ContextMenu({
     );
   }
 
-  const header = describeTarget(state.target);
+  const header = describeTarget(state.target, t);
 
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
@@ -740,7 +754,7 @@ export function ContextMenu({
           })}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="取消"
+            accessibilityLabel={t("cancel")}
             onPress={onClose}
             style={({ pressed }) => [
               styles.sheetCancel,
@@ -757,7 +771,7 @@ export function ContextMenu({
                 fontWeight: "600",
               }}
             >
-              取消
+              {t("cancel")}
             </Text>
           </Pressable>
         </View>

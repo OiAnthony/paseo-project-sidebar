@@ -6,21 +6,22 @@ import {
   toArchivePreviewParams,
   type ArchivedWorkspaceItem,
 } from "./client/archive-preview";
+import { sidebarMessages } from "./client/messages";
 import { Sidebar } from "./client/sidebar";
 
 const shortcuts = [
-  ["pick", "选择项目新建", "Mod+N"],
-  ["local", "在当前项目新建", "Mod+Shift+N"],
-  ["standalone", "无项目新建", "Mod+Alt+N"],
-  ["archive", "归档工作区", "Mod+Shift+S"],
-  ["previous", "上一个工作区", "Cmd+["],
-  ["next", "下一个工作区", "Cmd+]"],
+  ["pick", sidebarMessages.message("shortcutPick"), "Mod+N"],
+  ["local", sidebarMessages.message("shortcutLocal"), "Mod+Shift+N"],
+  ["standalone", sidebarMessages.message("shortcutStandalone"), "Mod+Alt+N"],
+  ["archive", sidebarMessages.message("shortcutArchive"), "Mod+Shift+S"],
+  ["previous", sidebarMessages.message("shortcutPrevious"), "Cmd+["],
+  ["next", sidebarMessages.message("shortcutNext"), "Cmd+]"],
 ] as const;
 
 const archivePreviewShortcuts = [
-  ["archive.restore", "前往恢复归档工作区", "Enter"],
-  ["archive.prev-session", "上一个归档对话", "Alt+ArrowLeft"],
-  ["archive.next-session", "下一个归档对话", "Alt+ArrowRight"],
+  ["archive.restore", sidebarMessages.message("shortcutArchiveRestore"), "Enter"],
+  ["archive.prev-session", sidebarMessages.message("shortcutArchivePrevSession"), "Alt+ArrowLeft"],
+  ["archive.next-session", sidebarMessages.message("shortcutArchiveNextSession"), "Alt+ArrowRight"],
 ] as const;
 
 export default function contribute(client: PluginClientContext) {
@@ -36,10 +37,14 @@ export default function contribute(client: PluginClientContext) {
   const cleanups = [
     client.addScreen({
       id: ARCHIVE_PREVIEW_SCREEN_ID,
-      title: (params) => params.title || "已归档对话",
+      title: (params) => params.title || sidebarMessages.message("previewDefaultTitle"),
       Component: ArchivePreviewScreen,
     }),
-    client.addSidebarView({ id: "project-sidebar", title: "Project Sidebar", Component: ProjectSidebar }),
+    client.addSidebarView({
+      id: "project-sidebar",
+      title: sidebarMessages.message("sidebarTitle"),
+      Component: ProjectSidebar,
+    }),
   ];
   for (const [id, title, combo] of shortcuts) {
     cleanups.push(client.addAction({ id, title, context: "global" }));

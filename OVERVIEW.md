@@ -1,11 +1,18 @@
-Project Sidebar groups workspaces by project and sorts both levels by the last prompt. Choose Project Sidebar under Settings → Sidebar → Sidebar view.
+# Project Sidebar
 
-Use Cmd+N to pick a project, Cmd+Shift+N for the current project and Cmd+Option+N for a host-managed directory on clients and hosts supporting No project. The sidebar also offers a project picker and per-project creation buttons.
+Project Sidebar replaces Paseo's workspace list with a project-grouped view sorted at both levels by the most recent user prompt. Select **Project Sidebar** under **Settings -> Sidebar -> Sidebar view**.
 
-Active workspace rows show their status on the right; idle rows show elapsed time. On touch layouts, swipe a row left to reveal 归档, or swipe all the way to archive it. On desktop, hover a row to show the archive icon. Right-click a workspace row, project header or archived row on desktop (or long-press on touch) to open its context menu for renaming, read/unread toggling, copying paths or IDs, folding groups, creating workspaces and archiving idle workspaces. Press Cmd+Shift+S to archive the selected workspace in Paseo. Running work, pending input and queued messages block archiving. For managed workspaces, review the directory before confirming. Paseo may remove the worktree and uncommitted changes.
+## Setup and compatibility
 
-Archiving the selected workspace opens the next visible workspace, or the previous one at the end of the list. Select an archived row to preview its conversation in a full-page read-only view rendered by Paseo, with top session tabs for multi-agent workspaces and a floating bottom pill to jump to the native workspace page for restoration. Restored workspaces sort by their last prompt.
+Requires Paseo 0.21.5 or later on both the daemon and the app. Creating workspaces without a project requires a Paseo client and host that support **No project** (0.22 or later). The interface supports English (default) and Simplified Chinese (`zh-CN`) following Paseo's language setting.
 
-Workspaces previously marked 已搞定 appear in the active list again. Archive them individually as needed.
+## Capabilities
 
-The 已归档 section shows archived workspaces on the plugin host, starting with three rows and expanding on scroll or swipe. At the top, scroll up or swipe down to collapse it. Search matches titles and projects. The plugin reads Paseo's projects/workspaces.v2.json (falling back to projects/workspaces.json) and projects/projects.json on the host and refreshes after archiving and every 30 seconds.
+- **Shortcuts and creation**: Press `Cmd+N` (`Ctrl+N`) to pick a project, `Cmd+Shift+N` (`Ctrl+Shift+N`) to create in the current project, and `Cmd+Option+N` (`Ctrl+Alt+N`) to create a host-managed directory without a project. The sidebar also provides a project picker and per-project creation buttons.
+- **Status and archiving**: Active workspace rows show live status on the right; idle rows show elapsed time. On touch layouts, swipe left to reveal **Archive**, or swipe all the way to archive. On desktop, hover a row to reveal the archive action or press `Cmd+Shift+S` (`Ctrl+Shift+S`). Running work, pending input, and queued messages block archiving. For managed workspaces, Paseo asks you to confirm the working directory before archiving, as Paseo may remove the worktree and uncommitted changes.
+- **Context menus**: Right-click a workspace row, project header, or archived row on desktop (or long-press on touch) to rename workspaces, toggle read/unread state, copy paths, branch names, or IDs, fold project groups, create workspaces, or batch-archive idle workspaces in a project.
+- **Archived conversation preview**: The **Archived** section starts with three rows and expands on scroll, swipe, or button click. Select an archived row to preview its conversation in a full-page read-only view rendered by Paseo, with top session tabs for multi-agent workspaces and a floating bottom action to jump to Paseo's native workspace page for restoration.
+
+## Data access and limits
+
+To list archived workspaces, the server reads Paseo's `projects/workspaces.v2.json` (falling back to `projects/workspaces.json`), `projects/projects.json`, and `server-id` under the daemon home directory, refreshing after archiving and every 30 seconds. All data stays between the Paseo daemon and connected clients; the plugin makes no external network requests.

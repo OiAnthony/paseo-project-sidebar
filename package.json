@@ -1,8 +1,23 @@
 {
-  "name": "paseo-project-sidebar",
-  "private": true,
-  "version": "0.0.0",
+  "name": "@oianthony/paseo-project-sidebar",
+  "version": "0.1.0",
+  "description": "Project-grouped Paseo sidebar sorted by recent prompts with quick creation, archiving, and read-only archive previews.",
+  "author": "OiAnthony",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OiAnthony/paseo-project-sidebar.git"
+  },
+  "homepage": "https://github.com/OiAnthony/paseo-project-sidebar#readme",
+  "bugs": {
+    "url": "https://github.com/OiAnthony/paseo-project-sidebar/issues"
+  },
+  "keywords": [
+    "paseo",
+    "paseo-plugin",
+    "sidebar",
+    "workspaces"
+  ],
   "files": [
     "LICENSE",
     "THIRD_PARTY_LICENSES.md",
@@ -15,7 +30,8 @@
     "index.server.tsx",
     "client/",
     "server/",
-    "shared/"
+    "shared/",
+    "assets/"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit"

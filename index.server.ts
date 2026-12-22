@@ -44,7 +44,7 @@ export async function listHistory() {
       hostId: serverId.trim(),
       id: w.workspaceId,
       title: w.title || w.displayName,
-      project: w.projectId ? (names.get(w.projectId) ?? w.displayName) : "无项目",
+      project: w.projectId ? (names.get(w.projectId) ?? w.displayName) : null,
       branch: w.branch ?? null,
       archivedAt: w.archivedAt,
     }] : [])
